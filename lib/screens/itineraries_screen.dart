@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/ui.dart';
 
 /// Module 4 — itinéraires, étapes, favoris, boussole (magnétomètre).
 class ItinerariesScreen extends StatefulWidget {
@@ -62,79 +64,61 @@ class _ItinerariesScreenState extends State<ItinerariesScreen> {
     _load();
   }
 
+  Future<void> _create() async {
+    final n = await _askName('Nouvel itinéraire');
+    if (n == null) return;
+    await Db.i.insert('itineraries',
+        {'user_id': Session.userId, 'name': n, 'created': DateTime.now().toIso8601String()});
+    _load();
+  }
+
+  Future<void> _menu(String v, Map<String, Object?> it) async {
+    if (v == 'ren') {
+      final n = await _askName('Renommer', it['name'] as String);
+      if (n == null) return;
+      await Db.i.update('itineraries', it['id'] as int, {'name': n});
+    } else {
+      if (!await confirm(context, 'Supprimer cet itinéraire et ses étapes ?')) return;
+      await Db.i.delete('itineraries', it['id'] as int);
+    }
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = _onlyFav ? _list.where((e) => e['fav'] == 1).toList() : _list;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Itinéraires'),
-        actions: [
-          IconButton(
-            tooltip: 'Favoris uniquement',
-            icon: Icon(_onlyFav ? Icons.favorite : Icons.favorite_border),
-            onPressed: () => setState(() => _onlyFav = !_onlyFav),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final n = await _askName('Nouvel itinéraire');
-          if (n == null) return;
-          await Db.i.insert('itineraries', {
-            'user_id': Session.userId,
-            'name': n,
-            'created': DateTime.now().toIso8601String(),
-          });
-          _load();
-        },
-        child: const Icon(Icons.add),
-      ),
-      body: list.isEmpty
-          ? const Center(child: Text('Aucun itinéraire. Créez-en un avec +'))
-          : ListView.builder(
-              itemCount: list.length,
-              itemBuilder: (_, i) {
-                final it = list[i];
-                return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: ListTile(
-                    leading: const Icon(Icons.route),
-                    title: Text(it['name'] as String),
-                    subtitle: Text('${it['done']}/${it['stops']} étapes visitées'),
-                    onTap: () async {
-                      await Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => ItineraryDetail(itinerary: it)));
-                      _load();
-                    },
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                        icon: Icon(it['fav'] == 1 ? Icons.favorite : Icons.favorite_border,
-                            color: it['fav'] == 1 ? Colors.red : null),
-                        onPressed: () => _toggleFav(it),
-                      ),
-                      PopupMenuButton<String>(
-                        onSelected: (v) async {
-                          if (v == 'ren') {
-                            final n = await _askName('Renommer', it['name'] as String);
-                            if (n != null) {
-                              await Db.i.update('itineraries', it['id'] as int, {'name': n});
-                              _load();
-                            }
-                          } else if (await confirm(context, 'Supprimer cet itinéraire ?')) {
-                            await Db.i.delete('itineraries', it['id'] as int);
-                            _load();
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'ren', child: Text('Renommer')),
-                          PopupMenuItem(value: 'del', child: Text('Supprimer')),
-                        ],
-                      ),
-                    ]),
-                  ),
-                );
-              },
+      appBar: const AppHeader(overline: 'Votre carnet d\'escapades', title: 'Vos chemins de traverse'),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+        Pills<bool>(
+            options: const {false: 'Mes itinéraires', true: 'Favoris'},
+            value: _onlyFav,
+            onChanged: (v) => setState(() => _onlyFav = v)),
+        SectionTitle('À votre rythme · ${list.length}'),
+        if (list.isEmpty) const InfoBox('Aucun itinéraire pour le moment.'),
+        for (final it in list)
+          PhotoCard(
+            asset: [Photos.elJem, Photos.carthage, Photos.sidiBouSaid][(it['id'] as int) % 3],
+            badge: it['fav'] == 1 ? 'Favori' : null,
+            favorite: it['fav'] == 1,
+            onFavorite: () => _toggleFav(it),
+            title: it['name'] as String,
+            subtitle: '${it['stops']} étapes · ${it['done']} visitées',
+            trailing: PopupMenuButton<String>(
+              onSelected: (v) => _menu(v, it),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'ren', child: Text('Renommer')),
+                PopupMenuItem(value: 'del', child: Text('Supprimer')),
+              ],
             ),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ItineraryDetail(itinerary: it)));
+              _load();
+            },
+          ),
+        const SizedBox(height: 10),
+        FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Créer un itinéraire')),
+      ]),
     );
   }
 }
@@ -206,65 +190,104 @@ class _ItineraryDetailState extends State<ItineraryDetail> {
     _load();
   }
 
+  Widget _map() {
+    final points = [for (final s in _stops) LatLng(s['lat'] as double, s['lon'] as double)];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 200,
+        child: FlutterMap(
+          key: ValueKey(points.map((p) => '${p.latitude},${p.longitude}').join(';')),
+          options: MapOptions(
+            initialCenter: points.first,
+            initialZoom: 14,
+            initialCameraFit: points.length > 1
+                ? CameraFit.coordinates(coordinates: points, padding: const EdgeInsets.all(36), maxZoom: 15)
+                : null,
+          ),
+          children: [
+            TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.moodtrip.moodtrip'),
+            PolylineLayer(polylines: [Polyline(points: points, color: Palette.coral, strokeWidth: 4)]),
+            MarkerLayer(markers: [
+              for (var i = 0; i < points.length; i++)
+                Marker(
+                  point: points[i],
+                  width: 30,
+                  height: 30,
+                  child: CircleAvatar(
+                      backgroundColor: Palette.primary,
+                      child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12))),
+                ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.itinerary['name'] as String)),
-      floatingActionButton: FloatingActionButton.extended(
-          onPressed: _addStop, icon: const Icon(Icons.add_location_alt), label: const Text('Étape')),
-      body: _stops.isEmpty
-          ? const Center(child: Text('Aucune étape.'))
-          : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 80),
-              itemCount: _stops.length,
-              itemBuilder: (_, i) {
-                final s = _stops[i];
-                final visited = s['visited'] == 1;
-                return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: ListTile(
-                    leading: CircleAvatar(child: Text('${i + 1}')),
-                    title: Text(s['name'] as String,
-                        style: TextStyle(decoration: visited ? TextDecoration.lineThrough : null)),
-                    subtitle: Text('${s['dest']} · ${s['type'] ?? ''}'),
-                    trailing: Wrap(children: [
-                      IconButton(
-                        icon: const Icon(Icons.explore),
-                        tooltip: 'Boussole',
-                        onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => CompassScreen(
-                                    name: s['name'] as String,
-                                    target: LatLng(s['lat'] as double, s['lon'] as double)))),
-                      ),
-                      Checkbox(
-                        value: visited,
-                        onChanged: (v) async {
-                          await Db.i.update('itinerary_stops', s['id'] as int, {'visited': v == true ? 1 : 0});
-                          _load();
-                        },
-                      ),
-                      PopupMenuButton<String>(
-                        onSelected: (v) async {
-                          if (v == 'up') _move(i, -1);
-                          if (v == 'down') _move(i, 1);
-                          if (v == 'del') {
-                            await Db.i.delete('itinerary_stops', s['id'] as int);
-                            _load();
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'up', child: Text('Monter')),
-                          PopupMenuItem(value: 'down', child: Text('Descendre')),
-                          PopupMenuItem(value: 'del', child: Text('Supprimer')),
-                        ],
-                      ),
-                    ]),
-                  ),
-                );
+      appBar: AppHeader(overline: '${_stops.length} étapes', title: widget.itinerary['name'] as String),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+        if (_stops.isNotEmpty) _map(),
+        if (_stops.isEmpty) HeroPhoto(Photos.chebika),
+        const SizedBox(height: 8),
+        if (_stops.isEmpty) const InfoBox('Ajoutez une première étape à votre balade.'),
+        for (var i = 0; i < _stops.length; i++) _stopCard(i),
+        const SizedBox(height: 10),
+        FilledButton.icon(onPressed: _addStop, icon: const Icon(Icons.add), label: const Text('Ajouter une étape')),
+      ]),
+    );
+  }
+
+  Widget _stopCard(int i) {
+    final s = _stops[i];
+    final visited = s['visited'] == 1;
+    Widget btn(IconData icon, String tip, VoidCallback? f) =>
+        IconButton(icon: Icon(icon, size: 20), tooltip: tip, onPressed: f, visualDensity: VisualDensity.compact);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
+        child: Column(children: [
+          Row(children: [
+            Checkbox(
+              value: visited,
+              onChanged: (v) async {
+                await Db.i.update('itinerary_stops', s['id'] as int, {'visited': v == true ? 1 : 0});
+                _load();
               },
             ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${i + 1}. ${s['name']}', style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title)),
+                Text('${s['dest']} · ${visited ? 'visité' : s['type'] ?? ''}',
+                    style: const TextStyle(color: Palette.muted, fontSize: 12.5)),
+              ]),
+            ),
+          ]),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton.icon(
+              icon: const Icon(Icons.explore_outlined, size: 18),
+              label: const Text('Boussole'),
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => CompassScreen(
+                          name: s['name'] as String, target: LatLng(s['lat'] as double, s['lon'] as double)))),
+            ),
+            const Spacer(),
+            btn(Icons.arrow_upward, 'Monter', i == 0 ? null : () => _move(i, -1)),
+            btn(Icons.arrow_downward, 'Descendre', i == _stops.length - 1 ? null : () => _move(i, 1)),
+            btn(Icons.close, 'Retirer', () async {
+              await Db.i.delete('itinerary_stops', s['id'] as int);
+              _load();
+            }),
+          ]),
+        ]),
+      ),
     );
   }
 }
@@ -326,7 +349,7 @@ class _CompassScreenState extends State<CompassScreen> {
     final arrow = (bearing - _heading) * math.pi / 180;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
+      appBar: AppHeader(overline: 'Se repérer · magnétomètre', title: widget.name),
       body: Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${km.toStringAsFixed(1)} km', style: Theme.of(context).textTheme.displaySmall),

@@ -11,11 +11,13 @@ flutter run        # sur un téléphone Android réel (les capteurs n'existent p
 ## Architecture
 - `lib/core/db.dart` : base SQLite unique (sqflite), 14 tables liées par clés étrangères, données de démo (destinations tunisiennes).
 - `lib/core/services.dart` : session (SharedPreferences), GPS (geolocator), météo HTTP (Open-Meteo), canal natif luminosité, utilitaires.
-- `lib/main.dart` : thème, routes nommées (`/auth`, `/home`) et navigation par onglets.
+- `lib/core/ui.dart` : thème violet et composants communs (en-tête, puces, cartes photo).
+- `lib/main.dart` : routes nommées (`/welcome`, `/login`, `/register`, `/home`) et navigation : Accueil, Explorer, Activités, Itinéraires, Profil.
+- `assets/images/` : photos de Tunisie (Wikimedia Commons, voir `CREDITS.md`).
 
 | Module | Fichier | Entités | CRUD | Capteur |
 |---|---|---|---|---|
-| 1 Utilisateurs / mood | `mood_screen.dart`, `auth_screen.dart` | users, user_preferences, mood_history | profil, préférences, historique | Gyroscope : incliner pour changer de mood |
+| 1 Utilisateurs / mood | `auth_screen.dart`, `profile_screen.dart`, `mood_screen.dart`, `home_screen.dart` | users, user_preferences, mood_history | profil, préférences, historique | Gyroscope : incliner pour changer de mood |
 | 2 Destinations | `destinations_screen.dart` | categories, destinations, tourist_sites | les 3 | GPS : distance, tri, filtres, carte OSM |
 | 3 Événements | `events_screen.dart` | events, event_registrations | événements, inscriptions/annulations | Luminosité (natif Android) → plein air / intérieur |
 | 4 Itinéraires | `itineraries_screen.dart` | itineraries, itinerary_stops, favorites | les 3 | Magnétomètre : boussole vers l'étape |

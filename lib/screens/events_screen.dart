@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/ui.dart';
 
 /// Module 3 — événements, inscriptions, recommandation selon la luminosité.
 class EventsScreen extends StatefulWidget {
@@ -11,14 +12,16 @@ class EventsScreen extends StatefulWidget {
   State<EventsScreen> createState() => _EventsScreenState();
 }
 
-class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tab = TabController(length: 2, vsync: this);
+class _EventsScreenState extends State<EventsScreen> {
   List<Map<String, Object?>> _events = [];
-  List<Map<String, Object?>> _mine = [];
   List<Map<String, Object?>> _cats = [];
+  Set<int> _mine = {};
   int? _cat;
+  bool _onlyMine = false;
+  /// 'auto' suit la luminosité ; sinon choix manuel.
+  String _place = 'auto';
   double? _lux;
-  String _luxSource = 'mesure en cours…';
+  String _luxSource = 'mesure en cours';
   StreamSubscription<double>? _sub;
 
   @override
@@ -31,7 +34,6 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     _sub?.cancel();
-    _tab.dispose();
     super.dispose();
   }
 
@@ -41,9 +43,9 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
       (v) {
         if (mounted) {
           setState(() {
-          _lux = v;
-          _luxSource = 'capteur de luminosité';
-        });
+            _lux = v;
+            _luxSource = 'capteur de luminosité';
+          });
         }
       },
       onError: (_) async {
@@ -51,33 +53,24 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
         if (!mounted) return;
         setState(() {
           _lux = w?.estimatedLux;
-          _luxSource = w == null ? 'indisponible' : 'estimation météo (pas de capteur)';
+          _luxSource = w == null ? 'indisponible' : 'estimation météo';
         });
       },
     );
   }
 
   Future<void> _load() async {
-    final e = await Db.i.raw('''
-      SELECT e.*, c.name AS cat, s.name AS site,
-        (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id) AS taken
-      FROM events e
-      LEFT JOIN categories c ON c.id = e.category_id
-      LEFT JOIN tourist_sites s ON s.id = e.site_id
-      ORDER BY e.date, e.time''');
-    final m = await Db.i.raw('''
-      SELECT r.id AS reg_id, e.* FROM event_registrations r
-      JOIN events e ON e.id = r.event_id WHERE r.user_id = ? ORDER BY e.date''', [Session.userId]);
+    final e = await queryEvents();
+    final m = await Db.i.all('event_registrations', where: 'user_id = ?', args: [Session.userId]);
     final c = await Db.i.all('categories', orderBy: 'name');
     if (!mounted) return;
     setState(() {
       _events = e;
-      _mine = m;
+      _mine = m.map((r) => r['event_id'] as int).toSet();
       _cats = c;
     });
   }
 
-  /// true = plein air conseillé, false = intérieur conseillé, null = indifférent.
   bool? get _preferOutdoor {
     final l = _lux;
     if (l == null) return null;
@@ -88,164 +81,186 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
 
   String get _advice {
     final p = _preferOutdoor;
-    if (_lux == null) return 'Luminosité inconnue';
-    final l = '${_lux!.round()} lux';
-    if (p == true) return '$l · Beau temps : privilégiez les activités en plein air';
-    if (p == false) return '$l · Faible luminosité : privilégiez les activités en intérieur';
-    return '$l · Luminosité moyenne : tout est possible';
+    if (_lux == null) return 'Luminosité inconnue : choisissez ci-dessous.';
+    final base = '${_lux!.round()} lux ($_luxSource). ';
+    if (p == true) return '${base}Belle lumière : envie d\'extérieur ?';
+    if (p == false) return '${base}Lumière faible : envie d\'intérieur ?';
+    return '${base}Lumière moyenne : tout est possible.';
   }
 
-  Future<void> _register(Map<String, Object?> e) async {
-    final left = (e['seats'] as int) - (e['taken'] as int);
-    if (left <= 0) {
-      toast(context, 'Événement complet');
-      return;
-    }
-    try {
-      await Db.i.insert('event_registrations', {
-        'event_id': e['id'],
-        'user_id': Session.userId,
-        'created': DateTime.now().toIso8601String(),
-      });
-      if (mounted) toast(context, 'Inscription confirmée');
-    } catch (_) {
-      if (mounted) toast(context, 'Vous êtes déjà inscrit');
-    }
-    _load();
-  }
-
-  Future<void> _cancel(int regId) async {
-    await Db.i.delete('event_registrations', regId);
-    if (mounted) toast(context, 'Inscription annulée');
-    _load();
-  }
-
-  Future<void> _edit([Map<String, Object?>? e]) async {
+  Future<void> _edit() async {
     final sites = await Db.i.all('tourist_sites', orderBy: 'name');
     if (!mounted) return;
-    final ok = await Navigator.push<bool>(context,
-        MaterialPageRoute(builder: (_) => EventForm(event: e, cats: _cats, sites: sites)));
+    final ok = await Navigator.push<bool>(
+        context, MaterialPageRoute(builder: (_) => EventForm(cats: _cats, sites: sites)));
     if (ok == true) _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final regIds = {for (final m in _mine) m['id'] as int: m['reg_id'] as int};
-    var list = _events.where((e) => _cat == null || e['category_id'] == _cat).toList();
-    // Les événements correspondant à la luminosité passent en premier.
     final p = _preferOutdoor;
-    if (p != null) {
-      list.sort((a, b) {
-        final sa = (a['outdoor'] == 1) == p ? 0 : 1;
-        final sb = (b['outdoor'] == 1) == p ? 0 : 1;
-        return sa.compareTo(sb);
-      });
+    final list = _events.where((e) {
+      if (_cat != null && e['category_id'] != _cat) return false;
+      if (_onlyMine && !_mine.contains(e['id'])) return false;
+      if (_place == 'in' && e['outdoor'] == 1) return false;
+      if (_place == 'out' && e['outdoor'] != 1) return false;
+      return true;
+    }).toList();
+    if (_place == 'auto' && p != null) {
+      int rank(Map<String, Object?> e) => (e['outdoor'] == 1) == p ? 0 : 1;
+      list.sort((a, b) => rank(a).compareTo(rank(b)));
     }
+    final used = _events.map((e) => e['category_id']).toSet();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Événements'),
-        bottom: TabBar(controller: _tab, tabs: [
-          const Tab(text: 'Tous'),
-          Tab(text: 'Mes inscriptions (${_mine.length})'),
+      appBar: AppHeader(overline: 'Expos, festivals et visites', title: 'À vivre en Tunisie', actions: [
+        IconButton(icon: const Icon(Icons.add), tooltip: 'Ajouter un événement', onPressed: _edit),
+      ]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+        Pills<int?>(
+            options: {
+              null: 'Tout',
+              for (final c in _cats)
+                if (used.contains(c['id'])) c['id'] as int: c['name'] as String
+            },
+            value: _cat,
+            onChanged: (v) => setState(() => _cat = v)),
+        InfoBox(_advice, icon: Icons.lightbulb_outline),
+        Wrap(spacing: 8, children: [
+          Pill('Intérieur', selected: _place == 'in', onTap: () => setState(() => _place = _place == 'in' ? 'auto' : 'in')),
+          Pill('Extérieur', selected: _place == 'out', onTap: () => setState(() => _place = _place == 'out' ? 'auto' : 'out')),
+          Pill('Mes inscriptions (${_mine.length})', selected: _onlyMine, onTap: () => setState(() => _onlyMine = !_onlyMine)),
         ]),
-      ),
-      floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
-      body: Column(children: [
-        MaterialBanner(
-          padding: const EdgeInsets.all(12),
-          leading: Icon(p == false ? Icons.home : (p == true ? Icons.wb_sunny : Icons.light_mode)),
-          content: Text('$_advice\nSource : $_luxSource'),
-          actions: const [SizedBox.shrink()],
-        ),
-        Expanded(
-          child: TabBarView(controller: _tab, children: [
-            Column(children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: DropdownButtonFormField<int?>(
-                  initialValue: _cat,
-                  decoration: const InputDecoration(labelText: 'Catégorie'),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('Toutes')),
-                    for (final c in _cats)
-                      DropdownMenuItem(value: c['id'] as int, child: Text(c['name'] as String)),
-                  ],
-                  onChanged: (v) => setState(() => _cat = v),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => _eventCard(list[i], regIds[list[i]['id']], p),
-                ),
-              ),
-            ]),
-            _mine.isEmpty
-                ? const Center(child: Text('Aucune inscription.'))
-                : ListView(children: [
-                    for (final m in _mine)
-                      ListTile(
-                        leading: const Icon(Icons.confirmation_number),
-                        title: Text(m['title'] as String),
-                        subtitle: Text('${m['date']} à ${m['time']}'),
-                        trailing: TextButton(
-                            onPressed: () => _cancel(m['reg_id'] as int), child: const Text('Annuler')),
-                      ),
-                  ]),
-          ]),
-        ),
+        const SectionTitle('Pour votre curiosité'),
+        if (list.isEmpty) const InfoBox('Aucune activité ne correspond.'),
+        for (final e in list)
+          PhotoCard(
+            asset: Photos.event(e),
+            badge: '${e['outdoor'] == 1 ? 'Extérieur' : 'Intérieur'}'
+                '${_mine.contains(e['id']) ? ' · Inscrit' : (p != null && (e['outdoor'] == 1) == p ? ' · Recommandé' : '')}',
+            title: e['title'] as String,
+            subtitle: '${e['cat'] ?? ''} · ${e['date']} · ${e['time']} · ${e['price']} TND',
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetail(id: e['id'] as int)));
+              _load();
+            },
+          ),
       ]),
     );
   }
+}
 
-  Widget _eventCard(Map<String, Object?> e, int? regId, bool? preferOutdoor) {
+Future<List<Map<String, Object?>>> queryEvents([int? id]) => Db.i.raw('''
+  SELECT e.*, c.name AS cat, s.name AS site,
+    (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id) AS taken
+  FROM events e
+  LEFT JOIN categories c ON c.id = e.category_id
+  LEFT JOIN tourist_sites s ON s.id = e.site_id
+  ${id == null ? '' : 'WHERE e.id = $id'}
+  ORDER BY e.date, e.time''');
+
+/// Fiche d'un événement : inscription, annulation, modification.
+class EventDetail extends StatefulWidget {
+  final int id;
+  const EventDetail({super.key, required this.id});
+  @override
+  State<EventDetail> createState() => _EventDetailState();
+}
+
+class _EventDetailState extends State<EventDetail> {
+  Map<String, Object?>? _e;
+  int? _regId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final e = await queryEvents(widget.id);
+    final r = await Db.i.all('event_registrations',
+        where: 'event_id = ? AND user_id = ?', args: [widget.id, Session.userId]);
+    if (!mounted || e.isEmpty) return;
+    setState(() {
+      _e = e.first;
+      _regId = r.isEmpty ? null : r.first['id'] as int;
+    });
+  }
+
+  Future<void> _register() async {
+    await Db.i.insert('event_registrations', {
+      'event_id': widget.id,
+      'user_id': Session.userId,
+      'created': DateTime.now().toIso8601String(),
+    });
+    if (mounted) toast(context, 'Votre place est réservée');
+    _load();
+  }
+
+  Future<void> _cancel() async {
+    if (!await confirm(context, 'Annuler cette inscription ?')) return;
+    await Db.i.delete('event_registrations', _regId!);
+    if (mounted) toast(context, 'Inscription annulée');
+    _load();
+  }
+
+  Future<void> _edit() async {
+    final nav = Navigator.of(context);
+    final cats = await Db.i.all('categories', orderBy: 'name');
+    final sites = await Db.i.all('tourist_sites', orderBy: 'name');
+    final ok = await nav.push<bool>(
+        MaterialPageRoute(builder: (_) => EventForm(event: _e, cats: cats, sites: sites)));
+    if (ok == true) _load();
+  }
+
+  Future<void> _delete() async {
+    final nav = Navigator.of(context);
+    if (!await confirm(context, 'Supprimer cet événement ?')) return;
+    await Db.i.delete('events', widget.id);
+    nav.pop();
+  }
+
+  Widget _row(String title, String sub, IconData icon) => ListTile(
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(sub),
+        trailing: Icon(icon, color: Palette.title),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final e = _e;
+    if (e == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final left = (e['seats'] as int) - (e['taken'] as int);
     final outdoor = e['outdoor'] == 1;
-    final match = preferOutdoor != null && outdoor == preferOutdoor;
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      shape: match
-          ? RoundedRectangleBorder(
-              side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
-              borderRadius: BorderRadius.circular(12))
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(e['title'] as String, style: Theme.of(context).textTheme.titleMedium)),
-            if (match) const Chip(label: Text('Recommandé')),
-            PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'edit') _edit(e);
-                if (v == 'del' && await confirm(context, 'Supprimer cet événement ?')) {
-                  await Db.i.delete('events', e['id'] as int);
-                  _load();
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Modifier')),
-                PopupMenuItem(value: 'del', child: Text('Supprimer')),
-              ],
-            ),
-          ]),
-          Text('${e['description'] ?? ''}'),
-          const SizedBox(height: 6),
-          Wrap(spacing: 8, children: [
-            Chip(avatar: const Icon(Icons.calendar_today, size: 16), label: Text('${e['date']} ${e['time']}')),
-            Chip(avatar: Icon(outdoor ? Icons.park : Icons.home, size: 16), label: Text(outdoor ? 'Plein air' : 'Intérieur')),
-            Chip(label: Text('${e['price']} TND')),
-            Chip(label: Text('$left places')),
-            if (e['site'] != null) Chip(avatar: const Icon(Icons.place, size: 16), label: Text(e['site'] as String)),
-          ]),
-          Align(
-            alignment: Alignment.centerRight,
-            child: regId != null
-                ? OutlinedButton(onPressed: () => _cancel(regId), child: const Text('Annuler mon inscription'))
-                : FilledButton(onPressed: left > 0 ? () => _register(e) : null, child: const Text('S\'inscrire')),
-          ),
-        ]),
+    return Scaffold(
+      appBar: AppHeader(
+        overline: '${e['cat'] ?? 'Activité'} · ${outdoor ? 'extérieur' : 'intérieur'}',
+        title: e['title'] as String,
+        actions: [
+          IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _edit),
+          IconButton(icon: const Icon(Icons.delete_outline, color: Palette.coral), onPressed: _delete),
+        ],
       ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+        HeroPhoto(Photos.event(e)),
+        const SizedBox(height: 14),
+        Text('${e['description'] ?? ''}', style: const TextStyle(color: Palette.muted, height: 1.4)),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(children: [
+            _row('${e['date']}', 'à ${e['time']}', Icons.calendar_today_outlined),
+            _row('${e['site'] ?? 'Lieu à préciser'}', 'Point de rendez-vous', Icons.place_outlined),
+            _row('${e['price']} TND par personne', '$left places disponibles', Icons.confirmation_number_outlined),
+          ]),
+        ),
+        if (_regId != null) const InfoBox('Vous êtes inscrit à cette activité.', icon: Icons.check_circle_outline),
+        const SizedBox(height: 10),
+        _regId == null
+            ? FilledButton(
+                onPressed: left > 0 ? _register : null,
+                child: Text(left > 0 ? 'M\'inscrire · ${e['price']} TND' : 'Complet'))
+            : OutlinedButton(onPressed: _cancel, child: const Text('Annuler mon inscription')),
+      ]),
     );
   }
 }
@@ -302,7 +317,7 @@ class _EventFormState extends State<EventForm> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.event == null ? 'Nouvel événement' : 'Modifier l\'événement')),
+      appBar: AppHeader(overline: 'Ajout / modification', title: widget.event == null ? 'Nouvel événement' : 'Éditer l\'événement'),
       body: Form(
         key: _f,
         child: ListView(padding: const EdgeInsets.all(16), children: [

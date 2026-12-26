@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/ui.dart';
 
 /// Module 2 — catalogue de destinations, carte, GPS, filtres.
 class DestinationsScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
   bool _map = false;
   int? _cat;
   String? _mood;
+  String _query = '';
   double _budget = 300;
   double _maxKm = 1000;
 
@@ -54,7 +56,9 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
       Geo.km(_me, LatLng(d['lat'] as double, d['lon'] as double));
 
   List<Map<String, Object?>> get _filtered {
+    final q = _query.toLowerCase();
     final r = _dest.where((d) {
+      if (q.isNotEmpty && !'${d['name']} ${d['city']}'.toLowerCase().contains(q)) return false;
       if (_cat != null && d['category_id'] != _cat) return false;
       if (_mood != null && d['mood'] != _mood) return false;
       if ((d['budget'] as int) > _budget) return false;
@@ -65,10 +69,16 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
     return r;
   }
 
-  Future<void> _edit([Map<String, Object?>? d]) async {
+  Future<void> _edit() async {
     final saved = await Navigator.push<bool>(
-        context, MaterialPageRoute(builder: (_) => DestinationForm(dest: d, cats: _cats, me: _me)));
+        context, MaterialPageRoute(builder: (_) => DestinationForm(cats: _cats, me: _me)));
     if (saved == true) _load();
+  }
+
+  Future<void> _open(Map<String, Object?> d) async {
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => DestinationDetail(dest: d, me: _me, onChanged: _load)));
+    _load();
   }
 
   Future<void> _manageCategories() async {
@@ -76,140 +86,153 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
     _load();
   }
 
+  Future<void> _filters() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Palette.bg,
+      builder: (_) => StatefulBuilder(builder: (ctx, setS) {
+        void change(VoidCallback f) {
+          setState(f);
+          setS(() {});
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SectionTitle('Catégorie'),
+            Pills<int?>(
+                options: {null: 'Toutes', for (final c in _cats) c['id'] as int: c['name'] as String},
+                value: _cat,
+                onChanged: (v) => change(() => _cat = v)),
+            SectionTitle('Budget : jusqu\'à ${_budget.round()} TND/jour'),
+            Slider(value: _budget, min: 20, max: 300, divisions: 28, onChanged: (v) => change(() => _budget = v)),
+            SectionTitle('Distance maximale : ${_maxKm.round()} km'),
+            Slider(value: _maxKm, min: 10, max: 1000, divisions: 99, onChanged: (v) => change(() => _maxKm = v)),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Afficher les ${_filtered.length} destinations')),
+            const SizedBox(height: 10),
+            OutlinedButton(
+                onPressed: () => change(() {
+                      _cat = null;
+                      _mood = null;
+                      _budget = 300;
+                      _maxKm = 1000;
+                    }),
+                child: const Text('Réinitialiser les filtres')),
+          ]),
+        );
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = _filtered;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Destinations'),
+      appBar: AppHeader(
+        overline: _gps ? 'GPS activé · autour de vous' : 'Tunisie & ses environs',
+        title: _map ? 'Autour de vous' : 'L\'évasion, juste ici',
         actions: [
           IconButton(
               icon: Icon(_gps ? Icons.my_location : Icons.location_disabled),
               tooltip: _gps ? 'Position GPS active' : 'GPS indisponible (Tunis par défaut)',
               onPressed: _locate),
           IconButton(
-              icon: Icon(_map ? Icons.list : Icons.map),
-              onPressed: () => setState(() => _map = !_map)),
-          IconButton(icon: const Icon(Icons.category), tooltip: 'Catégories', onPressed: _manageCategories),
+              icon: const Icon(Icons.category_outlined), tooltip: 'Catégories', onPressed: _manageCategories),
+          IconButton(icon: const Icon(Icons.add), tooltip: 'Ajouter', onPressed: _edit),
         ],
       ),
-      floatingActionButton:
-          FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
-      body: Column(
-        children: [
-          _filters(),
-          Expanded(child: _map ? _mapView(list) : _listView(list)),
-        ],
-      ),
-    );
-  }
-
-  Widget _filters() {
-    return ExpansionTile(
-      title: const Text('Filtres'),
-      leading: const Icon(Icons.filter_list),
-      childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        Row(children: [
-          Expanded(
-            child: DropdownButtonFormField<int?>(
-              initialValue: _cat,
-              decoration: const InputDecoration(labelText: 'Catégorie'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Toutes')),
-                for (final c in _cats)
-                  DropdownMenuItem(value: c['id'] as int, child: Text(c['name'] as String)),
-              ],
-              onChanged: (v) => setState(() => _cat = v),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              decoration: const InputDecoration(hintText: 'Rechercher une destination', prefixIcon: Icon(Icons.search)),
+              onChanged: (v) => setState(() => _query = v),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: DropdownButtonFormField<String?>(
-              initialValue: _mood,
-              decoration: const InputDecoration(labelText: 'Mood'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Tous')),
-                for (final e in moods.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value.label)),
-              ],
-              onChanged: (v) => setState(() => _mood = v),
-            ),
-          ),
-        ]),
-        Text('Budget max : ${_budget.round()} TND/jour'),
-        Slider(
-            value: _budget,
-            min: 20,
-            max: 300,
-            divisions: 28,
-            onChanged: (v) => setState(() => _budget = v)),
-        Text('Distance max : ${_maxKm.round()} km'),
-        Slider(
-            value: _maxKm,
-            min: 10,
-            max: 1000,
-            divisions: 99,
-            onChanged: (v) => setState(() => _maxKm = v)),
-      ],
+            const SizedBox(height: 10),
+            Pills<String?>(
+                options: {null: 'Tous', for (final e in moods.entries) e.key: e.value.label},
+                value: _mood,
+                onChanged: (v) => setState(() => _mood = v)),
+            Row(children: [
+              Expanded(
+                  child: Text('${list.length} lieux à découvrir',
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title, fontSize: 16))),
+              TextButton.icon(onPressed: _filters, icon: const Icon(Icons.tune, size: 18), label: const Text('Filtres')),
+              TextButton.icon(
+                  onPressed: () => setState(() => _map = !_map),
+                  icon: Icon(_map ? Icons.view_list : Icons.map_outlined, size: 18),
+                  label: Text(_map ? 'Liste' : 'Carte')),
+            ]),
+          ]),
+        ),
+        Expanded(child: _map ? _mapView(list) : _listView(list)),
+      ]),
     );
   }
 
   Widget _listView(List<Map<String, Object?>> list) {
-    if (list.isEmpty) return const Center(child: Text('Aucune destination ne correspond.'));
+    if (list.isEmpty) {
+      return const Padding(
+          padding: EdgeInsets.all(20),
+          child: Align(
+              alignment: Alignment.topCenter,
+              child: InfoBox('Aucun lieu pour ces filtres. Élargissez la distance ou changez de catégorie.')));
+    }
     return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       itemCount: list.length,
       itemBuilder: (_, i) {
         final d = list[i];
         final m = moods[d['mood']]!;
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
-            leading: CircleAvatar(backgroundColor: m.color, child: Icon(m.icon, color: Colors.white)),
-            title: Text(d['name'] as String),
-            subtitle: Text('${d['cat'] ?? '—'} · ${d['budget']} TND/j · ${_dist(d).round()} km'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => DestinationDetail(dest: d, me: _me, onChanged: _load)));
-              _load();
-            },
-          ),
+        return PhotoCard(
+          asset: Photos.destination(d),
+          badge: '${m.label} · ${d['cat'] ?? ''}',
+          title: d['name'] as String,
+          subtitle: '${d['city'] ?? ''} · à ${_dist(d).round()} km · ${d['budget']} TND/j',
+          onTap: () => _open(d),
         );
       },
     );
   }
 
   Widget _mapView(List<Map<String, Object?>> list) {
-    return FlutterMap(
-      options: MapOptions(initialCenter: _me, initialZoom: 6),
-      children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.moodtrip.moodtrip',
-        ),
-        MarkerLayer(markers: [
-          Marker(
-            point: _me,
-            width: 36,
-            height: 36,
-            child: const Icon(Icons.person_pin_circle, color: Colors.blue, size: 36),
-          ),
-          for (final d in list)
-            Marker(
-              point: LatLng(d['lat'] as double, d['lon'] as double),
-              width: 40,
-              height: 40,
-              child: GestureDetector(
-                onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => DestinationDetail(dest: d, me: _me, onChanged: _load))),
-                child: Icon(Icons.location_on, color: moods[d['mood']]!.color, size: 40),
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: FlutterMap(
+          options: MapOptions(initialCenter: _me, initialZoom: 6),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.moodtrip.moodtrip',
             ),
-        ]),
-      ],
+            MarkerLayer(markers: [
+              Marker(
+                point: _me,
+                width: 36,
+                height: 36,
+                child: const Icon(Icons.person_pin_circle, color: Palette.coral, size: 36),
+              ),
+              for (final d in list)
+                Marker(
+                  point: LatLng(d['lat'] as double, d['lon'] as double),
+                  width: 40,
+                  height: 40,
+                  child: GestureDetector(
+                    onTap: () => _open(d),
+                    child: Icon(Icons.location_on, color: moods[d['mood']]!.color, size: 40),
+                  ),
+                ),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -347,7 +370,7 @@ class _DestinationFormState extends State<DestinationForm> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.dest == null ? 'Nouvelle destination' : 'Modifier')),
+      appBar: AppHeader(overline: 'Ajout / modification', title: widget.dest == null ? 'Nouvelle destination' : 'Éditer un lieu'),
       body: Form(
         key: _f,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -482,66 +505,60 @@ class _DestinationDetailState extends State<DestinationDetail> {
     _load();
   }
 
+  Future<void> _edit() async {
+    final nav = Navigator.of(context);
+    final cats = await Db.i.all('categories', orderBy: 'name');
+    final saved = await nav.push<bool>(
+        MaterialPageRoute(builder: (_) => DestinationForm(dest: _d, cats: cats, me: widget.me)));
+    if (saved == true) {
+      final r = await Db.i.all('destinations', where: 'id = ?', args: [_id]);
+      if (mounted) setState(() => _d = {..._d, ...r.first});
+      widget.onChanged?.call();
+    }
+  }
+
+  Future<void> _delete() async {
+    final nav = Navigator.of(context);
+    if (!await confirm(context, 'Supprimer cette destination ?')) return;
+    await Db.i.delete('destinations', _id);
+    widget.onChanged?.call();
+    nav.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = moods[_d['mood']]!;
+    final km = Geo.km(widget.me, LatLng(_d['lat'] as double, _d['lon'] as double));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_d['name'] as String),
+      appBar: AppHeader(
+        overline: '${_d['city'] ?? ''} · ${m.label}',
+        title: _d['name'] as String,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              final cats = await Db.i.all('categories', orderBy: 'name');
-              if (!mounted) return;
-              final saved = await nav.push<bool>(
-                  MaterialPageRoute(
-                      builder: (_) => DestinationForm(dest: _d, cats: cats, me: widget.me)));
-              if (saved == true) {
-                final r = await Db.i.all('destinations', where: 'id = ?', args: [_id]);
-                setState(() => _d = r.first);
-                widget.onChanged?.call();
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete),
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              if (!await confirm(context, 'Supprimer cette destination ?')) return;
-              await Db.i.delete('destinations', _id);
-              widget.onChanged?.call();
-              nav.pop();
-            },
-          ),
+          IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _edit),
+          IconButton(icon: const Icon(Icons.delete_outline, color: Palette.coral), onPressed: _delete),
         ],
       ),
-      floatingActionButton:
-          FloatingActionButton.extended(onPressed: () => _siteDialog(), icon: const Icon(Icons.add_location), label: const Text('Lieu')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Chip(avatar: Icon(m.icon, color: m.color), label: Text('Mood ${m.label} · ${_d['budget']} TND/j')),
-        const SizedBox(height: 8),
-        Text('${_d['city'] ?? ''}', style: Theme.of(context).textTheme.titleMedium),
-        Text('${_d['description'] ?? ''}'),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+        HeroPhoto(Photos.destination(_d), height: 230),
         const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.wb_sunny),
-            title: Text(_w != null
-                ? '${_w!.temp.toStringAsFixed(1)} °C · ${_w!.label}'
-                : (_wDone ? 'Météo indisponible (hors ligne)' : 'Chargement de la météo…')),
-            subtitle: const Text('Source : Open-Meteo (API REST)'),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text('Lieux touristiques', style: Theme.of(context).textTheme.titleMedium),
+        Wrap(spacing: 8, children: [
+          Pill(m.label, selected: true),
+          Pill('${km.round()} km'),
+          Pill('${_d['budget']} TND/j'),
+        ]),
+        const SizedBox(height: 14),
+        Text('${_d['description'] ?? ''}', style: const TextStyle(color: Palette.muted, fontSize: 14, height: 1.4)),
+        InfoBox(
+            _w != null
+                ? '${_w!.temp.toStringAsFixed(1)} °C · ${_w!.label} (Open-Meteo)'
+                : (_wDone ? 'Météo indisponible (hors ligne)' : 'Chargement de la météo…'),
+            icon: Icons.wb_sunny_outlined),
+        const SectionTitle('Lieux à visiter'),
         if (_sites.isEmpty) const Text('Aucun lieu enregistré.'),
         for (final s in _sites)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.place),
-              title: Text(s['name'] as String),
+              title: Text(s['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${s['type'] ?? ''}'),
               onTap: () => _siteDialog(s),
               trailing: IconButton(
@@ -553,7 +570,11 @@ class _DestinationDetailState extends State<DestinationDetail> {
               ),
             ),
           ),
-        const SizedBox(height: 80),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+            onPressed: () => _siteDialog(),
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: const Text('Ajouter un lieu')),
       ]),
     );
   }

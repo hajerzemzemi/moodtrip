@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'core/db.dart';
 import 'core/services.dart';
+import 'core/ui.dart';
 import 'screens/auth_screen.dart';
 import 'screens/destinations_screen.dart';
 import 'screens/events_screen.dart';
+import 'screens/home_screen.dart';
 import 'screens/itineraries_screen.dart';
-import 'screens/mood_screen.dart';
-import 'screens/surprise_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/welcome_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,21 +26,24 @@ class MoodTripApp extends StatelessWidget {
     return MaterialApp(
       title: 'MoodTrip',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF7C3AED),
-        useMaterial3: true,
-        inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      ),
-      initialRoute: Session.userId == null ? '/auth' : '/home',
+      theme: buildTheme(),
+      initialRoute: Session.userId == null ? '/welcome' : '/home',
+      // Une seule route initiale (sans empiler '/').
+      onGenerateInitialRoutes: (name) => [
+        MaterialPageRoute(
+            builder: (_) => name == '/home' ? const HomeShell() : const WelcomeScreen()),
+      ],
       routes: {
-        '/auth': (_) => const AuthScreen(),
+        '/welcome': (_) => const WelcomeScreen(),
+        '/login': (_) => const AuthScreen(),
+        '/register': (_) => const AuthScreen(register: true),
         '/home': (_) => const HomeShell(),
       },
     );
   }
 }
 
-/// Navigation commune : un onglet par module.
+/// Navigation commune : Accueil, Explorer, Activités, Itinéraires, Profil.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
   @override
@@ -48,27 +53,27 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _i = 0;
 
-  static const _pages = <Widget>[
-    MoodScreen(),
-    DestinationsScreen(),
-    EventsScreen(),
-    ItinerariesScreen(),
-    SurpriseScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    // Chaque onglet est reconstruit à l'ouverture : les données restent à jour.
+    final page = switch (_i) {
+      0 => HomeScreen(onExplore: () => setState(() => _i = 1)),
+      1 => const DestinationsScreen(),
+      2 => const EventsScreen(),
+      3 => const ItinerariesScreen(),
+      _ => const ProfileScreen(),
+    };
     return Scaffold(
-      body: IndexedStack(index: _i, children: _pages),
+      body: page,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _i,
         onDestinationSelected: (v) => setState(() => _i = v),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.mood), label: 'Mood'),
-          NavigationDestination(icon: Icon(Icons.place), label: 'Destinations'),
-          NavigationDestination(icon: Icon(Icons.event), label: 'Événements'),
-          NavigationDestination(icon: Icon(Icons.route), label: 'Itinéraires'),
-          NavigationDestination(icon: Icon(Icons.casino), label: 'Surprise'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Accueil'),
+          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Explorer'),
+          NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), selectedIcon: Icon(Icons.confirmation_number), label: 'Activités'),
+          NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route), label: 'Itinéraires'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profil'),
         ],
       ),
     );

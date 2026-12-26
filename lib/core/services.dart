@@ -11,11 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'db.dart';
 
 /// Les 4 moods de l'application.
-const moods = <String, ({String label, IconData icon, Color color})>{
-  'detente': (label: 'Détente', icon: Icons.spa, color: Color(0xFF26A69A)),
-  'aventure': (label: 'Aventure', icon: Icons.terrain, color: Color(0xFFEF6C00)),
-  'culture': (label: 'Culture', icon: Icons.account_balance, color: Color(0xFF5C6BC0)),
-  'fete': (label: 'Fête', icon: Icons.celebration, color: Color(0xFFEC407A)),
+const moods = <String, ({String label, IconData icon, Color color, String hint})>{
+  'detente': (label: 'Détente', icon: Icons.eco_outlined, color: Color(0xFF4B2A85), hint: 'Ralentir, respirer'),
+  'aventure': (label: 'Aventure', icon: Icons.landscape_outlined, color: Color(0xFF7C3AED), hint: 'Sortir des sentiers'),
+  'culture': (label: 'Culture', icon: Icons.account_balance_outlined, color: Color(0xFF9D6BD9), hint: 'Nourrir sa curiosité'),
+  'fete': (label: 'Fête', icon: Icons.music_note_outlined, color: Color(0xFFC0569A), hint: 'Partager l\'énergie'),
 };
 
 /// Session utilisateur (SharedPreferences) + mood courant.
