@@ -1,14 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-import 'db.dart';
 
 /// Les 4 moods de l'application.
 const moods = <String, ({String label, IconData icon, Color color, String hint})>{
@@ -18,64 +14,14 @@ const moods = <String, ({String label, IconData icon, Color color, String hint})
   'fete': (label: 'Fête', icon: Icons.music_note_outlined, color: Color(0xFFC0569A), hint: 'Partager l\'énergie'),
 };
 
-/// Session utilisateur (SharedPreferences) + mood courant.
+/// Utilisateur connecté et mood courant, pour les modules 2 à 5.
+/// Mis à jour par `SessionController` (module 1) : à lire seulement.
 class Session {
   static int? userId;
   static String userName = '';
+
+  /// Une des 4 clés de [moods], même si l'utilisateur a choisi parmi les 24.
   static String mood = 'detente';
-  static late SharedPreferences _prefs;
-
-  static Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    mood = _prefs.getString('mood') ?? 'detente';
-    final id = _prefs.getInt('userId');
-    if (id != null) {
-      final r = await Db.i.all('users', where: 'id = ?', args: [id]);
-      if (r.isNotEmpty) {
-        userId = id;
-        userName = r.first['name'] as String;
-      }
-    }
-  }
-
-  static String hash(String pwd) => sha256.convert(utf8.encode(pwd)).toString();
-
-  static Future<String?> register(String name, String email, String pwd) async {
-    final ex = await Db.i.all('users', where: 'email = ?', args: [email.toLowerCase()]);
-    if (ex.isNotEmpty) return 'Cet e-mail est déjà utilisé';
-    final id = await Db.i.insert('users', {
-      'name': name,
-      'email': email.toLowerCase(),
-      'password_hash': hash(pwd),
-      'created': DateTime.now().toIso8601String(),
-    });
-    await _login(id, name);
-    return null;
-  }
-
-  static Future<String?> login(String email, String pwd) async {
-    final r = await Db.i.all('users',
-        where: 'email = ? AND password_hash = ?', args: [email.toLowerCase(), hash(pwd)]);
-    if (r.isEmpty) return 'E-mail ou mot de passe incorrect';
-    await _login(r.first['id'] as int, r.first['name'] as String);
-    return null;
-  }
-
-  static Future<void> _login(int id, String name) async {
-    userId = id;
-    userName = name;
-    await _prefs.setInt('userId', id);
-  }
-
-  static Future<void> logout() async {
-    userId = null;
-    await _prefs.remove('userId');
-  }
-
-  static Future<void> setMood(String m) async {
-    mood = m;
-    await _prefs.setString('mood', m);
-  }
 }
 
 /// Position GPS avec repli sur Tunis si indisponible.

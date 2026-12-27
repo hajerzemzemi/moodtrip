@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 
 /// Module 3 — événements, inscriptions, recommandation selon la luminosité.
@@ -223,7 +224,7 @@ class _EventDetailState extends State<EventDetail> {
   Widget _row(String title, String sub, IconData icon) => ListTile(
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(sub),
-        trailing: Icon(icon, color: Palette.title),
+        trailing: Icon(icon, color: context.colors.ink),
       );
 
   @override
@@ -238,13 +239,13 @@ class _EventDetailState extends State<EventDetail> {
         title: e['title'] as String,
         actions: [
           IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _edit),
-          IconButton(icon: const Icon(Icons.delete_outline, color: Palette.coral), onPressed: _delete),
+          IconButton(icon: const Icon(Icons.delete_outline, color: AppColors.error), onPressed: _delete),
         ],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
         HeroPhoto(Photos.event(e)),
         const SizedBox(height: 14),
-        Text('${e['description'] ?? ''}', style: const TextStyle(color: Palette.muted, height: 1.4)),
+        Text('${e['description'] ?? ''}', style: TextStyle(color: context.colors.inkMuted, height: 1.4)),
         const SizedBox(height: 8),
         Card(
           child: Column(children: [

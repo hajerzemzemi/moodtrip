@@ -6,6 +6,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 
 /// Module 5 — destination surprise (secousse).
@@ -96,12 +97,12 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
         HeroPhoto(Photos.tabarka, height: 190),
         const SizedBox(height: 18),
-        const Icon(Icons.vibration, size: 40, color: Palette.primary),
-        const Text('Secouez. Découvrez. Partez.',
+        Icon(Icons.vibration, size: 40, color: context.colors.ink),
+        Text('Secouez. Découvrez. Partez.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Palette.title)),
-        const Text('Un petit mouvement du téléphone suffit, ou touchez le bouton.',
-            textAlign: TextAlign.center, style: TextStyle(color: Palette.muted)),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: context.colors.ink)),
+        Text('Un petit mouvement du téléphone suffit, ou touchez le bouton.',
+            textAlign: TextAlign.center, style: TextStyle(color: context.colors.inkMuted)),
         const SectionTitle('Votre surprise sur mesure'),
         Wrap(spacing: 8, children: [
           Pill(m.label, selected: true),
@@ -150,7 +151,7 @@ class _SurpriseResultState extends State<SurpriseResult> {
           Pill('${d['budget']} TND/j'),
         ]),
         SectionTitle('${d['city']}'),
-        Text('${d['description']}', style: const TextStyle(color: Palette.muted, height: 1.4)),
+        Text('${d['description']}', style: TextStyle(color: context.colors.inkMuted, height: 1.4)),
         const SizedBox(height: 20),
         FilledButton.icon(
           onPressed: _saved
@@ -241,7 +242,7 @@ class _CarnetScreenState extends State<CarnetScreen> {
         for (final h in _history)
           Dismissible(
             key: ValueKey('s${h['id']}'),
-            background: Container(color: Palette.coral),
+            background: Container(color: AppColors.error),
             onDismissed: (_) async {
               setState(() => _history = _history.where((x) => x['id'] != h['id']).toList());
               await Db.i.delete('surprise_suggestions', h['id'] as int);
@@ -252,7 +253,7 @@ class _CarnetScreenState extends State<CarnetScreen> {
                 subtitle: Text(
                     '${(h['created'] as String).substring(0, 10)} · ${moods[h['mood']]?.label ?? ''} · ${h['saved'] == 1 ? 'sauvegardée' : 'non sauvegardée'}'),
                 trailing: IconButton(
-                  icon: Icon(h['saved'] == 1 ? Icons.favorite : Icons.favorite_border, color: Palette.coral),
+                  icon: Icon(h['saved'] == 1 ? Icons.favorite : Icons.favorite_border, color: AppColors.error),
                   onPressed: () async {
                     await Db.i.update('surprise_suggestions', h['id'] as int, {'saved': h['saved'] == 1 ? 0 : 1});
                     _load();
@@ -299,7 +300,7 @@ class _CarnetScreenState extends State<CarnetScreen> {
                 _push(BookingScreen(excursion: e, booking: b));
               },
               trailing: IconButton(
-                icon: const Icon(Icons.cancel_outlined, color: Palette.coral),
+                icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
                 onPressed: () async {
                   if (!await confirm(context, 'Annuler cette réservation ?')) return;
                   await Db.i.delete('bookings', b['id'] as int);
@@ -354,7 +355,7 @@ class _BookingScreenState extends State<BookingScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
         HeroPhoto(Photos.excursion(e), height: 180),
         const SizedBox(height: 12),
-        Text('${e['description'] ?? ''}', style: const TextStyle(color: Palette.muted)),
+        Text('${e['description'] ?? ''}', style: TextStyle(color: context.colors.inkMuted)),
         const SizedBox(height: 8),
         Card(
           child: ListTile(

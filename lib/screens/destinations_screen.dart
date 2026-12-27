@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 
 /// Module 2 — catalogue de destinations, carte, GPS, filtres.
@@ -91,7 +92,7 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: Palette.bg,
+      backgroundColor: context.colors.base,
       builder: (_) => StatefulBuilder(builder: (ctx, setS) {
         void change(VoidCallback f) {
           setState(f);
@@ -161,7 +162,7 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
             Row(children: [
               Expanded(
                   child: Text('${list.length} lieux à découvrir',
-                      style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title, fontSize: 16))),
+                      style: TextStyle(fontWeight: FontWeight.w800, color: context.colors.ink, fontSize: 16))),
               TextButton.icon(onPressed: _filters, icon: const Icon(Icons.tune, size: 18), label: const Text('Filtres')),
               TextButton.icon(
                   onPressed: () => setState(() => _map = !_map),
@@ -217,7 +218,7 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
                 point: _me,
                 width: 36,
                 height: 36,
-                child: const Icon(Icons.person_pin_circle, color: Palette.coral, size: 36),
+                child: const Icon(Icons.person_pin_circle, color: AppColors.error, size: 36),
               ),
               for (final d in list)
                 Marker(
@@ -535,7 +536,7 @@ class _DestinationDetailState extends State<DestinationDetail> {
         title: _d['name'] as String,
         actions: [
           IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _edit),
-          IconButton(icon: const Icon(Icons.delete_outline, color: Palette.coral), onPressed: _delete),
+          IconButton(icon: const Icon(Icons.delete_outline, color: AppColors.error), onPressed: _delete),
         ],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
@@ -547,7 +548,7 @@ class _DestinationDetailState extends State<DestinationDetail> {
           Pill('${_d['budget']} TND/j'),
         ]),
         const SizedBox(height: 14),
-        Text('${_d['description'] ?? ''}', style: const TextStyle(color: Palette.muted, fontSize: 14, height: 1.4)),
+        Text('${_d['description'] ?? ''}', style: TextStyle(color: context.colors.inkMuted, fontSize: 14, height: 1.4)),
         InfoBox(
             _w != null
                 ? '${_w!.temp.toStringAsFixed(1)} °C · ${_w!.label} (Open-Meteo)'

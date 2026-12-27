@@ -2,7 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// Base SQLite unique et partagée par les 5 modules.
-/// Entités : users, user_preferences, mood_history (M1) · categories,
+/// Entités : users, user_preferences, user_settings, mood_history (M1) · categories,
 /// destinations, tourist_sites (M2) · events, event_registrations (M3) ·
 /// itineraries, itinerary_stops, favorites (M4) · excursions, bookings,
 /// surprise_suggestions (M5).
@@ -15,11 +15,15 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'moodtrip.db');
     db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
       onCreate: (d, v) async {
         await _create(d);
+        await _upgradeUsers(d);
         await _seed(d);
+      },
+      onUpgrade: (d, from, to) async {
+        if (from < 2) await _upgradeUsers(d);
       },
     );
   }
@@ -76,6 +80,15 @@ class Db {
     for (final s in t) {
       await d.execute(s);
     }
+  }
+
+  /// Version 2, module 1 : thème et budget, moods multiples, source et note.
+  Future<void> _upgradeUsers(Database d) async {
+    await d.execute('''CREATE TABLE user_settings(
+         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+         budget TEXT NOT NULL, theme TEXT NOT NULL)''');
+    await d.execute("ALTER TABLE mood_history ADD COLUMN source TEXT NOT NULL DEFAULT 'touch'");
+    await d.execute("ALTER TABLE mood_history ADD COLUMN note TEXT NOT NULL DEFAULT ''");
   }
 
   Future<void> _seed(Database d) async {

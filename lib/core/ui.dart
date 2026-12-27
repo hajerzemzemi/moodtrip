@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Langage visuel commun (maquettes MoodTrip), en version violette.
+import 'theme/app_theme.dart';
+
+/// Anciennes couleurs fixes, gardées pour les branches en cours.
+/// Dans un écran, utiliser `context.colors` pour suivre le thème.
 class Palette {
   static const primary = Color(0xFF4B2A85);
   static const title = Color(0xFF311B5C);
@@ -10,58 +13,6 @@ class Palette {
   static const coral = Color(0xFFB5503C);
   static const coralSoft = Color(0xFFF9E9E4);
   static const muted = Color(0xFF6E6878);
-}
-
-ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF7C3AED)).copyWith(
-    primary: Palette.primary,
-    onPrimary: Colors.white,
-    surface: Palette.bg,
-    secondaryContainer: Palette.soft,
-    outlineVariant: Palette.border,
-  );
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
-  OutlineInputBorder input(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c, width: w));
-  return ThemeData(
-    useMaterial3: true,
-    colorScheme: scheme,
-    scaffoldBackgroundColor: Palette.bg,
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 50),
-          shape: shape,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 50),
-          shape: shape,
-          backgroundColor: Colors.white,
-          foregroundColor: Palette.title,
-          side: const BorderSide(color: Palette.border),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: Colors.white,
-      border: input(Palette.border),
-      enabledBorder: input(Palette.border),
-      focusedBorder: input(Palette.primary, 2),
-    ),
-    cardTheme: CardThemeData(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Palette.border)),
-    ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: Palette.primary, foregroundColor: Colors.white),
-    navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: Colors.white, indicatorColor: Palette.soft, height: 68),
-  );
 }
 
 /// En-tête : bouton retour rond, surtitre corail, grand titre.
@@ -84,8 +35,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
         child: Row(children: [
           if (back)
             IconButton(
-              style: IconButton.styleFrom(backgroundColor: Colors.white),
-              icon: const Icon(Icons.arrow_back, color: Palette.title),
+              style: IconButton.styleFrom(backgroundColor: context.colors.card),
+              icon: Icon(Icons.arrow_back, color: context.colors.ink),
               onPressed: () => Navigator.maybePop(context),
             ),
           if (back) const SizedBox(width: 6),
@@ -97,12 +48,12 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                 Text(overline.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Palette.coral, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .6)),
+                    style: TextStyle(
+                        color: context.colors.accent, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .6)),
                 Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Palette.title, fontSize: 21, fontWeight: FontWeight.w800)),
+                    style: TextStyle(color: context.colors.ink, fontSize: 21, fontWeight: FontWeight.w800)),
               ],
             ),
           ),
@@ -124,7 +75,7 @@ class SectionTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(
               child: Text(text,
-                  style: const TextStyle(color: Palette.title, fontSize: 17, fontWeight: FontWeight.w800))),
+                  style: TextStyle(color: context.colors.ink, fontSize: 17, fontWeight: FontWeight.w800))),
           if (action != null)
             TextButton(onPressed: onAction, child: Text(action!)),
         ]),
@@ -139,12 +90,12 @@ class InfoBox extends StatelessWidget {
   const InfoBox(this.text, {super.key, this.icon = Icons.info_outline, this.warn = false});
   @override
   Widget build(BuildContext context) {
-    final color = warn ? Palette.coral : Palette.title;
+    final color = warn ? AppColors.error : context.colors.ink;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: warn ? Palette.coralSoft : Palette.soft, borderRadius: BorderRadius.circular(14)),
+          color: warn ? AppColors.errorSurface : context.colors.cardMuted, borderRadius: BorderRadius.circular(14)),
       child: Row(children: [
         Icon(icon, size: 20, color: color),
         const SizedBox(width: 10),
@@ -182,15 +133,15 @@ class Pill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
           decoration: BoxDecoration(
-            color: selected ? Palette.primary : Colors.white,
+            color: selected ? context.colors.ink : context.colors.card,
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: selected ? Palette.primary : Palette.border),
+            border: Border.all(color: selected ? context.colors.ink : context.colors.border),
           ),
           child: Text(label,
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : Palette.title)),
+                  color: selected ? context.colors.card : context.colors.ink)),
         ),
       );
 }
@@ -244,9 +195,9 @@ class PhotoCard extends StatelessWidget {
                 top: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                  decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(20)),
                   child: Text(badge!,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Palette.title)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.colors.ink)),
                 ),
               ),
             if (favorite != null)
@@ -254,16 +205,16 @@ class PhotoCard extends StatelessWidget {
                 right: 6,
                 top: 6,
                 child: IconButton(
-                  style: IconButton.styleFrom(backgroundColor: Colors.white),
+                  style: IconButton.styleFrom(backgroundColor: context.colors.card),
                   icon: Icon(favorite! ? Icons.favorite : Icons.favorite_border,
-                      color: favorite! ? Palette.coral : Palette.title, size: 20),
+                      color: favorite! ? AppColors.error : context.colors.ink, size: 20),
                   onPressed: onFavorite,
                 ),
               ),
           ]),
           ListTile(
-            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title)),
-            subtitle: Text(subtitle, style: const TextStyle(color: Palette.muted, fontSize: 12.5)),
+            title: Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: context.colors.ink)),
+            subtitle: Text(subtitle, style: TextStyle(color: context.colors.inkMuted, fontSize: 12.5)),
             trailing: trailing,
           ),
         ]),

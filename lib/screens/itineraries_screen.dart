@@ -7,6 +7,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 
 /// Module 4 — itinéraires, étapes, favoris, boussole (magnétomètre).
@@ -209,7 +210,7 @@ class _ItineraryDetailState extends State<ItineraryDetail> {
             TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.moodtrip.moodtrip'),
-            PolylineLayer(polylines: [Polyline(points: points, color: Palette.coral, strokeWidth: 4)]),
+            PolylineLayer(polylines: [Polyline(points: points, color: AppColors.error, strokeWidth: 4)]),
             MarkerLayer(markers: [
               for (var i = 0; i < points.length; i++)
                 Marker(
@@ -217,8 +218,8 @@ class _ItineraryDetailState extends State<ItineraryDetail> {
                   width: 30,
                   height: 30,
                   child: CircleAvatar(
-                      backgroundColor: Palette.primary,
-                      child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12))),
+                      backgroundColor: context.colors.ink,
+                      child: Text('${i + 1}', style: TextStyle(color: context.colors.card, fontSize: 12))),
                 ),
             ]),
           ],
@@ -262,9 +263,9 @@ class _ItineraryDetailState extends State<ItineraryDetail> {
             ),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${i + 1}. ${s['name']}', style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title)),
+                Text('${i + 1}. ${s['name']}', style: TextStyle(fontWeight: FontWeight.w800, color: context.colors.ink)),
                 Text('${s['dest']} · ${visited ? 'visité' : s['type'] ?? ''}',
-                    style: const TextStyle(color: Palette.muted, fontSize: 12.5)),
+                    style: TextStyle(color: context.colors.inkMuted, fontSize: 12.5)),
               ]),
             ),
           ]),

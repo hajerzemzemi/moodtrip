@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../core/db.dart';
 import '../core/services.dart';
+import '../core/session/session_controller.dart';
+import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
+import '../features/users/models/mood.dart';
+import '../features/users/screens/day_screen.dart';
+import '../features/users/screens/mood_screen.dart';
 import 'destinations_screen.dart';
-import 'mood_screen.dart';
 import 'surprise_screen.dart';
 
 /// Accueil personnalisé selon le mood et la position.
@@ -53,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mood = moods[Session.mood]!;
+    final current = context.watch<SessionController>().currentMoods;
     final q = _query.toLowerCase();
     final sorted = _dest
         .where((d) => q.isEmpty || '${d['name']} ${d['city']} ${d['cat']}'.toLowerCase().contains(q))
@@ -71,20 +76,30 @@ class _HomeScreenState extends State<HomeScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
         Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-          decoration: BoxDecoration(color: Palette.soft, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: context.colors.cardMuted, borderRadius: BorderRadius.circular(16)),
           child: Row(children: [
-            Icon(mood.icon, color: Palette.title),
+            Icon(current.firstOrNull?.icon ?? Icons.mood, color: context.colors.ink),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Aujourd\'hui, vous avez envie de…', style: TextStyle(fontSize: 12, color: Palette.muted)),
-                Text(mood.label, style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.title, fontSize: 16)),
+                Text('Aujourd\'hui, vous avez envie de…', style: TextStyle(fontSize: 12, color: context.colors.inkMuted)),
+                Text(current.isEmpty ? 'Quel est votre mood ?' : moodsLabel(current), style: TextStyle(fontWeight: FontWeight.w800, color: context.colors.ink, fontSize: 16)),
               ]),
             ),
-            TextButton(onPressed: () => _open(const MoodScreen()), child: const Text('Changer')),
+            TextButton(onPressed: () => _open(const MoodScreen()), child: Text(current.isEmpty ? 'Choisir' : 'Changer')),
           ]),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.auto_awesome_outlined, color: context.colors.ink),
+            title: const Text('Décris ta journée', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('L\'assistant trouve les moods adaptés'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(const DayScreen()),
+          ),
+        ),
+        const SizedBox(height: 8),
         TextField(
           decoration: const InputDecoration(hintText: 'Un lieu, une ville…', prefixIcon: Icon(Icons.search)),
           onChanged: (v) => setState(() => _query = v),
@@ -106,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListTile(
               title: Text(d['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${_km(d).round()} km · ${d['cat'] ?? ''}'),
-              trailing: const Icon(Icons.place_outlined, color: Palette.title),
+              trailing: Icon(Icons.place_outlined, color: context.colors.ink),
               onTap: () => _detail(d),
             ),
           ),
