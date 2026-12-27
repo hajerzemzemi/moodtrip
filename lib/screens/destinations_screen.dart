@@ -6,6 +6,7 @@ import '../core/db.dart';
 import '../core/services.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
+import 'navigation_screen.dart';
 
 /// Module 2 — catalogue de destinations, carte, GPS, filtres.
 class DestinationsScreen extends StatefulWidget {
@@ -462,6 +463,9 @@ class _DestinationDetailState extends State<DestinationDetail> {
     });
   }
 
+  void _goTo(String name, double lat, double lon) => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => NavigationScreen(name: name, target: LatLng(lat, lon))));
+
   Future<void> _load() async {
     final s = await Db.i.all('tourist_sites', where: 'destination_id = ?', args: [_id]);
     if (mounted) setState(() => _sites = s);
@@ -547,6 +551,11 @@ class _DestinationDetailState extends State<DestinationDetail> {
           Pill('${km.round()} km'),
           Pill('${_d['budget']} TND/j'),
         ]),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+            onPressed: () => _goTo(_d['name'] as String, _d['lat'] as double, _d['lon'] as double),
+            icon: const Icon(Icons.directions_outlined),
+            label: const Text('Itinéraire')),
         const SizedBox(height: 14),
         Text('${_d['description'] ?? ''}', style: TextStyle(color: context.colors.inkMuted, fontSize: 14, height: 1.4)),
         InfoBox(
@@ -562,13 +571,20 @@ class _DestinationDetailState extends State<DestinationDetail> {
               title: Text(s['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${s['type'] ?? ''}'),
               onTap: () => _siteDialog(s),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  await Db.i.delete('tourist_sites', s['id'] as int);
-                  _load();
-                },
-              ),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  icon: const Icon(Icons.directions_outlined),
+                  tooltip: 'Itinéraire',
+                  onPressed: () => _goTo(s['name'] as String, s['lat'] as double, s['lon'] as double),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    await Db.i.delete('tourist_sites', s['id'] as int);
+                    _load();
+                  },
+                ),
+              ]),
             ),
           ),
         const SizedBox(height: 10),

@@ -9,6 +9,7 @@ import '../core/db.dart';
 import '../core/services.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
+import 'navigation_screen.dart';
 
 /// Module 4 — itinéraires, étapes, favoris, boussole (magnétomètre).
 class ItinerariesScreen extends StatefulWidget {
@@ -277,6 +278,15 @@ class _ItineraryDetailState extends State<ItineraryDetail> {
                   context,
                   MaterialPageRoute(
                       builder: (_) => CompassScreen(
+                          name: s['name'] as String, target: LatLng(s['lat'] as double, s['lon'] as double)))),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.directions_outlined, size: 18),
+              label: const Text('Y aller'),
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => NavigationScreen(
                           name: s['name'] as String, target: LatLng(s['lat'] as double, s['lon'] as double)))),
             ),
             const Spacer(),
